@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+          pip install pytest
+      - name: Run unit + golden tests
+        run: pytest -q
+      - name: Lint clean fixture (expect exit 0)
+        run: mdkb lint tests/fixtures/clean
+      - name: Lint broken fixture (expect exit 1)
+        run: |
+          if mdkb lint tests/fixtures/broken; then
+            echo "expected non-zero exit on the broken fixture" >&2
+            exit 1
+          fi

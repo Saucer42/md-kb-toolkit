@@ -1,0 +1,31 @@
+name: "md-kb-toolkit"
+description: "Gate broken markdown links and KB drift in CI with mdkb."
+branding:
+  icon: "link"
+  color: "purple"
+inputs:
+  path:
+    description: "Knowledge-base root to scan."
+    required: false
+    default: "."
+  command:
+    description: "mdkb subcommand to run: lint | links | index | backlinks."
+    required: false
+    default: "lint"
+  args:
+    description: "Extra arguments appended to the mdkb command (e.g. --check)."
+    required: false
+    default: ""
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+    - name: Install md-kb-toolkit
+      shell: bash
+      run: pip install "md-kb-toolkit"
+    - name: Run mdkb
+      shell: bash
+      run: mdkb ${{ inputs.command }} "${{ inputs.path }}" ${{ inputs.args }}
