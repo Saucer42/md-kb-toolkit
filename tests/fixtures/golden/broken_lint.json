@@ -1,0 +1,44 @@
+{
+  "bad_anchors": [
+    {
+      "fragment": "nonexistent",
+      "line": 10,
+      "resolved": "docs/page2.md",
+      "source": "docs/page1.md"
+    }
+  ],
+  "broken_links": [
+    {
+      "is_image": false,
+      "kind": "body",
+      "line": 9,
+      "raw_target": "nope.md",
+      "source": "docs/page1.md"
+    }
+  ],
+  "hard_findings": true,
+  "index_drift": true,
+  "missing_backlinks": [
+    {
+      "source": "docs/page1.md",
+      "target": "docs/page2.md"
+    }
+  ],
+  "orphans": [
+    "docs/orphan.md"
+  ],
+  "stale_backlinks": [
+    {
+      "source": "docs/page3.md",
+      "target": "docs/page2.md"
+    }
+  ],
+  "summary": {
+    "bad_anchors": 1,
+    "broken_links": 1,
+    "index_drift": true,
+    "missing_backlinks": 1,
+    "orphans": 1,
+    "stale_backlinks": 1
+  }
+}

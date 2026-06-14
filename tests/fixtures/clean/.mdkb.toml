@@ -1,0 +1,7 @@
+[scope]
+include = ["."]
+
+[index]
+path = "index.md"
+columns = ["title", "category", "last_updated"]
+group_by = "category"

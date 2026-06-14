@@ -1,0 +1,55 @@
+{
+  "missing_backlinks": [
+    {
+      "source": "docs/page1.md",
+      "target": "docs/page2.md"
+    }
+  ],
+  "orphans": [
+    "docs/orphan.md"
+  ],
+  "reverse": {
+    "docs/page1.md": [
+      {
+        "annotation": "",
+        "kind": "body",
+        "source": "docs/orphan.md",
+        "title": "Orphan Page"
+      },
+      {
+        "annotation": "",
+        "kind": "body",
+        "source": "docs/page3.md",
+        "title": "Page Three"
+      }
+    ],
+    "docs/page2.md": [
+      {
+        "annotation": "",
+        "kind": "body",
+        "source": "docs/page1.md",
+        "title": "Page One"
+      },
+      {
+        "annotation": "",
+        "kind": "related",
+        "source": "docs/page1.md",
+        "title": "Page One"
+      }
+    ],
+    "docs/page3.md": [
+      {
+        "annotation": "",
+        "kind": "body",
+        "source": "docs/page2.md",
+        "title": "Page Two"
+      }
+    ]
+  },
+  "stale_backlinks": [
+    {
+      "source": "docs/page3.md",
+      "target": "docs/page2.md"
+    }
+  ]
+}
