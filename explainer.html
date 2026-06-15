@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>How md-kb-toolkit keeps a markdown knowledge base from rotting</title>
+<style>
+/* ==========================================================================
+   THEME TOKENS  (swap everything between the markers to reskin the page)
+   ========================================================================== */
+/* THEME:START */
+/* Theme: light (default)
+ * The default theme. Honors prefers-color-scheme: a reader on a dark OS
+ * gets a comfortable dark variant automatically, no JS, no flash.
+ * Swap this whole :root block to reskin the entire page. */
+:root {
+  color-scheme: light dark;
+
+  /* Color roles */
+  --bg: #ffffff;
+  --surface: #f6f7f9;
+  --text: #1b1f24;
+  --muted: #5b6573;
+  --border: #e3e6ea;
+  --accent: #2f6feb;
+  --accent-fg: #ffffff;
+  --link: #1a56d6;
+
+  /* Callout accents: a strong line color paired with a soft fill.
+   * Each is also labeled in the markup, so meaning survives grayscale. */
+  --info: #2f6feb;
+  --info-bg: #eef4ff;
+  --tip: #1f9d57;
+  --tip-bg: #ecf8f0;
+  --warn: #b8860b;
+  --warn-bg: #fdf6e3;
+  --uncertain: #8a5cf6;
+  --uncertain-bg: #f4eefe;
+
+  /* Code surface */
+  --code-bg: #1b1f24;
+  --code-fg: #e8ebf0;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --fs-eyebrow: 0.78rem;
+  --fs-small: 0.85rem;
+  --fs-body: 1.05rem;
+  --fs-h3: 1.2rem;
+  --fs-h2: 1.55rem;
+  --fs-h1: 2.3rem;
+  --lh-body: 1.62;
+
+  /* Layout */
+  --maxw: 720px;
+  --space: 1rem;
+  --radius: 10px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c;
+    --surface: #1c2027;
+    --text: #e7eaef;
+    --muted: #9aa4b2;
+    --border: #2b313b;
+    --accent: #4d86f7;
+    --accent-fg: #0c0f13;
+    --link: #79a6ff;
+
+    --info: #4d86f7;
+    --info-bg: #16233c;
+    --tip: #3cc77f;
+    --tip-bg: #15291f;
+    --warn: #e0b341;
+    --warn-bg: #2e2715;
+    --uncertain: #b08bff;
+    --uncertain-bg: #241a36;
+
+    --code-bg: #0c0f13;
+    --code-fg: #e8ebf0;
+  }
+}
+/* THEME:END */
+
+/* ==========================================================================
+   COMPONENT CSS  (constant; reads only from the tokens above)
+   ========================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--accent);
+  color: var(--accent-fg);
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius);
+  z-index: 10;
+}
+.skip-link:focus { left: 0.5rem; top: 0.5rem; }
+
+.wrap {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: calc(var(--space) * 2.5) calc(var(--space) * 1.25) calc(var(--space) * 4);
+}
+
+a { color: var(--link); text-underline-offset: 2px; }
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Header ------------------------------------------------------------------ */
+.eyebrow {
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 0 0 0.5rem;
+}
+h1 {
+  font-size: var(--fs-h1);
+  line-height: 1.12;
+  margin: 0 0 0.6rem;
+  letter-spacing: -0.01em;
+}
+.subtitle {
+  font-size: 1.15rem;
+  color: var(--muted);
+  margin: 0 0 calc(var(--space) * 1.5);
+}
+
+/* Section rhythm ---------------------------------------------------------- */
+section { margin-top: calc(var(--space) * 2.5); }
+h2 {
+  font-size: var(--fs-h2);
+  line-height: 1.2;
+  margin: 0 0 0.6rem;
+  letter-spacing: -0.01em;
+}
+h3 { font-size: var(--fs-h3); margin: calc(var(--space) * 1.5) 0 0.4rem; }
+p { margin: 0 0 var(--space); }
+ul, ol { margin: 0 0 var(--space); padding-left: 1.4rem; }
+li { margin: 0.25rem 0; }
+
+/* TL;DR ------------------------------------------------------------------- */
+.tldr {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: calc(var(--space) * 1.1) calc(var(--space) * 1.3);
+  margin: 0 0 var(--space);
+}
+.tldr h2 {
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 0.5rem;
+}
+.tldr ul { margin: 0; }
+
+/* Disclosure -------------------------------------------------------------- */
+details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0 calc(var(--space) * 1.1);
+  margin: var(--space) 0;
+  background: var(--surface);
+}
+details[open] { padding-bottom: calc(var(--space) * 0.6); }
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: calc(var(--space) * 0.8) 0;
+  list-style-position: inside;
+}
+summary::marker { color: var(--muted); }
+
+/* Code blocks ------------------------------------------------------------- */
+.code-block {
+  margin: var(--space) 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.code-block figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0.35rem 0.7rem;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.code-lang { font-family: var(--font-mono); }
+.copy {
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.2rem 0.6rem;
+}
+.copy:hover { border-color: var(--accent); }
+.code-block pre {
+  margin: 0;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  padding: calc(var(--space) * 0.9) calc(var(--space) * 1.1);
+  overflow-x: auto;
+}
+.code-block code, p code, li code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+p code, li code {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0.06em 0.34em;
+}
+
+/* Callouts ---------------------------------------------------------------- */
+.callout {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--cl, var(--info));
+  background: var(--cl-bg, var(--info-bg));
+  border-radius: var(--radius);
+  padding: calc(var(--space) * 0.9) calc(var(--space) * 1.1);
+  margin: var(--space) 0;
+}
+.callout > .callout-label {
+  display: inline-block;
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--cl, var(--info));
+  margin-bottom: 0.3rem;
+}
+.callout > :last-child { margin-bottom: 0; }
+.callout.info     { --cl: var(--info);      --cl-bg: var(--info-bg); }
+.callout.tip      { --cl: var(--tip);       --cl-bg: var(--tip-bg); }
+.callout.warn     { --cl: var(--warn);      --cl-bg: var(--warn-bg); }
+.callout.uncertain{ --cl: var(--uncertain); --cl-bg: var(--uncertain-bg); }
+
+/* Figures / diagrams ------------------------------------------------------ */
+figure.diagram { margin: calc(var(--space) * 1.5) 0; }
+figure.diagram svg { width: 100%; height: auto; display: block; }
+figure.diagram figcaption {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  margin-top: 0.5rem;
+  text-align: center;
+}
+
+/* Glossary ---------------------------------------------------------------- */
+.glossary dt { font-weight: 700; margin-top: var(--space); }
+.glossary dd { margin: 0.2rem 0 0; color: var(--muted); }
+
+/* Footer ------------------------------------------------------------------ */
+footer {
+  margin-top: calc(var(--space) * 3);
+  padding-top: var(--space);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+footer dt { font-weight: 700; color: var(--text); }
+footer dd { margin: 0 0 0.5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Documentation tooling</p>
+  <h1>How md-kb-toolkit keeps a markdown knowledge base from rotting</h1>
+  <p class="subtitle">A deterministic, read-only toolkit that resolves links, builds a backlink graph, and regenerates the index - then leaves every fix to a human.</p>
+</header>
+
+<main id="main">
+
+  <section class="tldr" aria-label="Summary">
+    <h2>TL;DR</h2>
+    <ul>
+      <li><strong>md-kb-toolkit</strong> (the <code>mdkb</code> CLI) checks the <em>structural</em> health of a markdown knowledge base: do its internal links resolve, does its backlink graph agree with itself, and has its index drifted from what is actually on disk.</li>
+      <li>It is <strong>read-only by default and deterministic</strong>. It prints a human-readable, severity-tagged report and sets an exit code. It never rewrites your prose on a hunch.</li>
+      <li>The only two writing commands, <code>index --write</code> and <code>backlinks --write</code>, show you a diff first and change nothing unless you add <code>--yes</code>.</li>
+      <li>Drop it in a pre-commit hook or a GitHub Action and a broken link fails the build, the same way a failing test does.</li>
+    </ul>
+  </section>
+
+  <section id="the-rot-a-knowledge-base-accumulates">
+    <h2>The rot a knowledge base accumulates</h2>
+    <p>You rename <code>guides/deploy.md</code> to <code>guides/deployment.md</code> because "deployment" reads better in the sidebar. The rename takes one second. What you do not see is that another page still links to <code>deploy.md</code>, the hand-written index still lists the old title, and the renamed page is now an island nobody points to. Nothing errors. The site still builds. The rot is invisible until a reader clicks a dead link.</p>
+    <p>Markdown knowledge bases - Obsidian vaults, Docusaurus sites, a plain <code>docs/</code> folder, an internal wiki - rot in four predictable ways:</p>
+    <ul>
+      <li><strong>Broken links:</strong> a file moves or is renamed and every link to its old path silently dangles.</li>
+      <li><strong>Orphan pages:</strong> a page exists on disk but nothing links to it, so no reader will ever find it.</li>
+      <li><strong>Backlink drift:</strong> a page's hand-maintained "who cites me" list no longer matches who actually cites it.</li>
+      <li><strong>Index drift:</strong> the table of contents you maintain by hand falls out of sync with the files that are really there.</li>
+    </ul>
+    <p>Ordinary markdown linters check <em>style</em> - heading levels, line length, list markers. None of those four problems is a style problem; they are all <em>graph</em> problems. That gap is exactly what this toolkit fills.</p>
+    <div class="callout info">
+      <span class="callout-label">Info</span>
+      <p>The toolkit has no opinion about your writing, your formatting, or your folder names. It only answers questions about the link graph: what points to what, and whether the on-disk reality matches what the files claim about each other.</p>
+    </div>
+  </section>
+
+  <section id="a-tiny-vault-to-make-it-concrete">
+    <h2>A tiny vault to make it concrete</h2>
+    <p>Every section below uses this one small vault. It is a <code>docs/</code> folder with four pages and a generated index:</p>
+    <figure class="code-block">
+      <figcaption><span class="code-lang">text</span><button class="copy" type="button">Copy</button></figcaption>
+      <pre><code>docs/
+  index.md              # table of contents (partly generated)
+  guides/
+    setup.md            # links to deploy.md and ../reference/cli.md
+    deployment.md       # was deploy.md until someone renamed it
+  reference/
+    cli.md              # has a "## Used By" section listing the old deploy.md</code></pre>
+    </figure>
+    <p>Here is the running fault we will trace through the whole page. Someone renamed <code>guides/deploy.md</code> to <code>guides/deployment.md</code>, but <code>setup.md</code> still says:</p>
+    <figure class="code-block">
+      <figcaption><span class="code-lang">markdown</span><button class="copy" type="button">Copy</button></figcaption>
+      <pre><code>See the [deploy guide](deploy.md) before you ship.
+Commands live in the [CLI reference](../reference/cli.md).</code></pre>
+    </figure>
+    <p>That single rename plants three of the four rot modes at once: the link to <code>deploy.md</code> is now broken, the renamed <code>deployment.md</code> is an orphan, and the index still lists the old page. We will watch <code>mdkb</code> find each one.</p>
+  </section>
+
+  <section id="how-a-link-gets-resolved">
+    <h2>How a link gets resolved</h2>
+    <p>To know a link is broken, the tool first has to decide what the link <em>means</em>. The rule it uses is deliberately boring, because a resolver you cannot predict is a resolver you cannot trust. Take <code>setup.md</code>'s link to <code>../reference/cli.md</code>.</p>
+    <p>That target starts with <code>../</code>, so it is <strong>dot-relative</strong>: it has exactly one interpretation, resolved against the source file's own directory. From <code>docs/guides/</code>, up one level and into <code>reference/</code> lands on <code>docs/reference/cli.md</code>, which exists. The link resolves. Done.</p>
+    <p>A <strong>bare</strong> target like <code>deploy.md</code> (no leading <code>./</code>, <code>../</code>, or <code>/</code>) is the interesting case. The resolver tries candidate locations in a fixed order, and the first one that exists on disk wins:</p>
+    <figure class="diagram">
+      <svg viewBox="0 0 600 210" role="img" aria-labelledby="resolve-title">
+        <title id="resolve-title">A bare link target is tried against ordered candidate locations; the first that exists on disk wins</title>
+        <g font-family="var(--font-sans)" font-size="12">
+          <rect x="16" y="82" width="120" height="46" rx="6" fill="var(--info-bg)" stroke="var(--accent)"/>
+          <text x="76" y="102" text-anchor="middle" fill="var(--text)">bare target</text>
+          <text x="76" y="119" text-anchor="middle" fill="var(--muted)">deploy.md</text>
+
+          <line x1="136" y1="105" x2="172" y2="105" stroke="var(--muted)" stroke-width="2" marker-end="url(#rar)"/>
+
+          <rect x="176" y="20" width="170" height="44" rx="6" fill="var(--surface)" stroke="var(--border)"/>
+          <text x="261" y="40" text-anchor="middle" fill="var(--text)">1. file-relative</text>
+          <text x="261" y="56" text-anchor="middle" fill="var(--muted)">docs/guides/deploy.md</text>
+
+          <rect x="176" y="83" width="170" height="44" rx="6" fill="var(--surface)" stroke="var(--border)"/>
+          <text x="261" y="103" text-anchor="middle" fill="var(--text)">2. root base</text>
+          <text x="261" y="119" text-anchor="middle" fill="var(--muted)">docs/deploy.md</text>
+
+          <rect x="176" y="146" width="170" height="44" rx="6" fill="var(--surface)" stroke="var(--border)"/>
+          <text x="261" y="166" text-anchor="middle" fill="var(--text)">3. section base</text>
+          <text x="261" y="182" text-anchor="middle" fill="var(--muted)">off by default</text>
+
+          <line x1="346" y1="105" x2="382" y2="105" stroke="var(--muted)" stroke-width="2" marker-end="url(#rar)"/>
+
+          <rect x="386" y="58" width="198" height="40" rx="6" fill="var(--tip-bg)" stroke="var(--tip)"/>
+          <text x="485" y="83" text-anchor="middle" fill="var(--text)">first hit on disk wins</text>
+
+          <rect x="386" y="112" width="198" height="40" rx="6" fill="var(--warn-bg)" stroke="var(--warn)"/>
+          <text x="485" y="137" text-anchor="middle" fill="var(--text)">none exist =&gt; broken link</text>
+        </g>
+        <defs>
+          <marker id="rar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--muted)"/></marker>
+        </defs>
+      </svg>
+      <figcaption>Candidates are tried top to bottom and the search stops at the first path that exists. Which bases past file-relative are tried is set in config; section is off by default.</figcaption>
+    </figure>
+    <p>For <code>deploy.md</code> from <code>setup.md</code>: the file-relative candidate <code>docs/guides/deploy.md</code> does not exist (it was renamed), and the root candidate <code>docs/deploy.md</code> does not exist either. No candidate matches, so the link is reported broken. The renamed <code>deployment.md</code> sat one letter away, and the resolver never guesses.</p>
+    <div class="callout tip">
+      <span class="callout-label">Tip</span>
+      <p>External links (<code>http://</code>, <code>https://</code>, <code>mailto:</code>, and friends) are ignored on purpose. This tool checks the integrity of <em>your</em> graph; it never reaches out to the network to see whether a remote URL is alive.</p>
+    </div>
+    <details>
+      <summary>Going deeper: anchors and the bases you can configure</summary>
+      <p>A link can carry a <code>#fragment</code>, like <code>cli.md#flags</code>. The resolver also checks that a matching heading exists on the target page, but it reports anchor mismatches as <em>advisory</em> only, because renderers slug headings differently (spaces to dashes, case folding, punctuation stripping). Turn the check off with <code>--no-anchors</code>. Which bare-link bases are tried, and in what order, is set by <code>[links].extra_bases</code> in <code>.mdkb.toml</code>; the valid values are <code>root</code> (the KB root) and <code>section</code> (the top-level section directory). Frontmatter <code>related:</code> entries resolve by these same rules. A candidate that would escape the KB root is skipped, and a link to a directory that exists is valid.</p>
+    </details>
+  </section>
+
+  <section id="the-backlink-graph-and-reciprocity">
+    <h2>The backlink graph and reciprocity</h2>
+    <p>Once every link is resolved you have a directed graph: pages are nodes, links are edges. Reverse every edge and you get the <strong>backlink index</strong> - for each page, the set of pages that cite it. In our vault <code>setup.md</code> links <code>cli.md</code>, so the reverse index records that <code>cli.md</code> is used by <code>setup.md</code>.</p>
+    <p>That reverse index answers two health questions at once:</p>
+    <ul>
+      <li><strong>Orphans:</strong> a page with no incoming links is unreachable. After the rename, nothing links to <code>deployment.md</code>, so it surfaces as an orphan - present on disk, invisible to readers.</li>
+      <li><strong>Reciprocity:</strong> vaults often keep a hand-written <code>## Used By</code> section on each page. The tool compares that declared list against the real reverse index. In our vault <code>cli.md</code> is actually linked by <code>setup.md</code> but does not list it (a <em>missing</em> backlink), while its <code>## Used By</code> still names the renamed <code>deploy.md</code> (a <em>stale</em> backlink).</li>
+    </ul>
+    <figure class="diagram">
+      <svg viewBox="0 0 600 210" role="img" aria-labelledby="recip-title">
+        <title id="recip-title">Reciprocity compares each declared Used By entry against the real reverse index</title>
+        <g font-family="var(--font-sans)" font-size="12">
+          <rect x="36" y="74" width="150" height="50" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+          <text x="111" y="95" text-anchor="middle" fill="var(--text)">setup.md</text>
+          <text x="111" y="112" text-anchor="middle" fill="var(--muted)">links to cli.md</text>
+
+          <rect x="404" y="74" width="160" height="50" rx="8" fill="var(--surface)" stroke="var(--border)"/>
+          <text x="484" y="95" text-anchor="middle" fill="var(--text)">cli.md</text>
+          <text x="484" y="112" text-anchor="middle" fill="var(--muted)">Used By: deploy.md</text>
+
+          <line x1="186" y1="92" x2="404" y2="92" stroke="var(--accent)" stroke-width="2" marker-end="url(#far)"/>
+          <text x="295" y="46" text-anchor="middle" fill="var(--warn)">real edge, not listed</text>
+          <text x="295" y="64" text-anchor="middle" fill="var(--muted)">= missing backlink</text>
+
+          <text x="484" y="156" text-anchor="middle" fill="var(--warn)">deploy.md was renamed away</text>
+          <text x="484" y="174" text-anchor="middle" fill="var(--muted)">listed, no real edge = stale backlink</text>
+        </g>
+        <defs>
+          <marker id="far" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--accent)"/></marker>
+        </defs>
+      </svg>
+      <figcaption>cli.md is really linked by setup.md (a missing entry), while its Used By still names the renamed deploy.md (a stale entry).</figcaption>
+    </figure>
+    <p>Reciprocity is the check that keeps "Related pages" and "Used By" footers honest. The graph is the source of truth; the hand-written list is only a claim about the graph, and claims drift.</p>
+    <p><code>mdkb backlinks --write</code> can regenerate every <code>## Used By</code> section straight from the reverse index - but it prints the diff first and changes nothing unless you add <code>--yes</code>.</p>
+  </section>
+
+  <section id="index-drift-and-the-ci-gate">
+    <h2>Index drift and the CI gate</h2>
+    <p>The <code>index.md</code> in our vault is a table of contents. Maintaining it by hand is exactly the chore that slips: you add a page and forget to list it, or you rename one and the row keeps the old title. <code>mdkb index</code> regenerates that table from each page's frontmatter (its <code>title</code>, <code>category</code>, and whatever columns you configure) and groups the rows the way you asked.</p>
+    <p>The regenerated table lives between two HTML comment markers, so anything you wrote by hand around it survives every regeneration:</p>
+    <figure class="code-block">
+      <figcaption><span class="code-lang">markdown</span><button class="copy" type="button">Copy</button></figcaption>
+      <pre><code># Documentation index
+
+Welcome. This preamble is hand-written and never touched.
+
+&lt;!-- mdkb:index:start --&gt;
+| Title | Category | Last updated |
+| ----- | -------- | ------------ |
+| Setup | guides   | 2026-06-01   |
+&lt;!-- mdkb:index:end --&gt;</code></pre>
+    </figure>
+    <p>By default <code>mdkb index</code> writes nothing - it prints a unified diff of what <em>would</em> change. Two flags turn that into action:</p>
+    <ul>
+      <li><code>mdkb index --write</code> applies the regenerated table (after showing you the diff).</li>
+      <li><code>mdkb index --check</code> writes nothing and exits non-zero if the on-disk index has drifted. That is your CI gate: it fails the build when the committed index no longer matches the files.</li>
+    </ul>
+    <div class="callout warn">
+      <span class="callout-label">Warning</span>
+      <p>Only the content between the <code>mdkb:index:start</code> and <code>mdkb:index:end</code> markers is managed. Delete the markers and the tool has nowhere to write; it will tell you so rather than guess where the table belongs.</p>
+    </div>
+  </section>
+
+  <section id="the-health-report">
+    <h2>The health report</h2>
+    <p><code>mdkb lint</code> runs the resolver and the graph checks together and prints one report, every finding tagged by severity. Run against our broken vault it reads roughly:</p>
+    <figure class="code-block">
+      <figcaption><span class="code-lang">console</span><button class="copy" type="button">Copy</button></figcaption>
+      <pre><code>$ mdkb lint docs/
+# KB health report
+
+## Summary
+
+- [HIGH] Broken links: 1       # setup.md -> deploy.md
+- [HIGH] Orphan pages: 1       # deployment.md
+- [MED]  Missing backlinks: 1  # cli.md is linked by setup.md, not listed
+- [MED]  Stale backlinks: 1    # cli.md lists deploy.md, which is gone
+- [MED]  Index drift: yes
+- [LOW]  Bad anchors (advisory): 0</code></pre>
+    </figure>
+    <p>Severity is not decoration; it maps to behavior. <code>mdkb lint</code> exits non-zero only on <strong>hard</strong> findings - a broken link is a real dead end, so it fails the build. Orphans, backlink gaps, and index drift are reported but do not, by themselves, fail <code>lint</code>; they are judgement calls a human should see, not hard errors. The exit codes are the contract:</p>
+    <ul>
+      <li><code>0</code> - clean, or only soft findings.</li>
+      <li><code>1</code> - hard findings: a broken link, or index drift under <code>index --check</code>.</li>
+      <li><code>2</code> - you used the CLI wrong (bad arguments).</li>
+    </ul>
+    <p>Every command also takes <code>--json</code> (or <code>--format json</code>), so the same findings can feed a dashboard instead of a person.</p>
+  </section>
+
+  <section id="why-read-only-and-deterministic-is-the-whole-point">
+    <h2>Why read-only and deterministic is the whole point</h2>
+    <p>A tool that auto-rewrites your notes is a tool you have to supervise forever. md-kb-toolkit makes the opposite bet: <strong>a deterministic script finds the problems and prints a report; a human decides what to fix.</strong> Two design choices follow from that, and they are the reason to trust it in a pipeline.</p>
+    <p><strong>Read-only by default.</strong> Of the four commands, only two can ever write, and both refuse to act silently. <code>index --write</code> and <code>backlinks --write</code> print a unified diff and apply it only when you add <code>--yes</code>. The tool fixes machine-generated regions - the index table, the <code>## Used By</code> lists - and nothing else. Your prose is never rewritten.</p>
+    <p><strong>Deterministic.</strong> The same vault always produces the same report, byte for byte. That is what makes it safe to gate CI on: the build does not flake because a check felt different today. The project enforces this on itself - fixture knowledge bases under <code>tests/fixtures/</code> have golden reports checked into git, and any change to the output has to update the golden file too.</p>
+    <div class="callout uncertain">
+      <span class="callout-label">Scope</span>
+      <p>This is the deliberate trade-off: md-kb-toolkit does <em>not</em> check whether external <code>http(s)</code> URLs are alive, and it does not police your writing style. If you need link-liveness checking or prose linting, pair it with a tool built for that. It owns structural integrity, not everything.</p>
+    </div>
+  </section>
+
+  <section id="putting-it-in-a-pipeline">
+    <h2>Putting it in a pipeline</h2>
+    <p>Because the whole interface is "exit non-zero on a hard problem," wiring it in is the same as wiring in a test. There is no service to run and nothing to install beyond Python 3.11 or newer; it uses the standard-library <code>tomllib</code> and has zero third-party dependencies.</p>
+    <p>As a pre-commit hook, so a broken link never reaches the repo:</p>
+    <figure class="code-block">
+      <figcaption><span class="code-lang">yaml</span><button class="copy" type="button">Copy</button></figcaption>
+      <pre><code>- repo: local
+  hooks:
+    - id: mdkb-lint
+      name: mdkb lint
+      entry: mdkb lint
+      language: system
+      pass_filenames: false</code></pre>
+    </figure>
+    <p>Or as a GitHub Action, which the project ships ready-made:</p>
+    <figure class="code-block">
+      <figcaption><span class="code-lang">yaml</span><button class="copy" type="button">Copy</button></figcaption>
+      <pre><code>- uses: actions/checkout@v4
+- uses: saucer42/md-kb-toolkit@v1
+  with:
+    path: docs
+    command: lint        # or: index, with args: --check</code></pre>
+    </figure>
+    <p>Run <code>lint</code> on every pull request to block dead links, and add <code>index --check</code> if you want a committed table of contents that is never allowed to drift.</p>
+  </section>
+
+  <section id="gotchas">
+    <h2>Gotchas and FAQ</h2>
+
+    <details>
+      <summary>Why was my link to a folder not flagged?</summary>
+      <p>A link whose target is a directory that exists is valid - plenty of tools link to a folder and let the renderer pick its index page. The resolver treats "the path exists on disk" as success whether it is a file or a directory, so a working folder link is correctly left alone.</p>
+    </details>
+
+    <details>
+      <summary>It flagged a #section-anchor that works fine in my renderer.</summary>
+      <p>Anchor checks are advisory because heading-to-slug rules differ between renderers. If yours slugs headings differently than the tool expects, the anchor finding is a false positive - it is reported at LOW severity and never fails the build. Pass <code>--no-anchors</code> to silence anchor checks entirely.</p>
+    </details>
+
+    <details>
+      <summary>Will it rewrite or reformat my markdown?</summary>
+      <p>No. The only writes it can make are to the generated index table (between the <code>mdkb:index</code> markers) and the <code>## Used By</code> sections, and only when you run a <code>--write</code> command and confirm with <code>--yes</code>. Your prose is never touched.</p>
+    </details>
+
+    <details>
+      <summary>How do I tell it to ignore drafts or an archive?</summary>
+      <p>Add a <code>.mdkb.toml</code> at the KB root. <code>[scope].exclude_segments</code> lists path segments that are never walked (for example <code>drafts</code>, <code>_archive</code>, <code>node_modules</code>), and <code>[scope].special_files</code> lists names like <code>README.md</code> that are valid link targets but are never counted as orphans.</p>
+    </details>
+  </section>
+
+  <section id="glossary" class="glossary">
+    <h2>Glossary</h2>
+    <dl>
+      <dt>Knowledge base (KB)</dt>
+      <dd>The folder of markdown files the tool scans. Its root is the path you pass to a command, defaulting to the current directory.</dd>
+      <dt>Internal link</dt>
+      <dd>A markdown link or frontmatter <code>related:</code> entry pointing to another file in the same KB, as opposed to an external <code>http(s)</code> URL.</dd>
+      <dt>Backlink (reverse index)</dt>
+      <dd>For a given page, the set of other pages that link to it. Built by reversing every edge in the link graph.</dd>
+      <dt>Orphan</dt>
+      <dd>A page that exists on disk but has no incoming links, so a reader browsing the graph can never reach it.</dd>
+      <dt>Reciprocity</dt>
+      <dd>Agreement between a page's hand-written <code>## Used By</code> list and the real reverse index. A mismatch is a missing or a stale backlink.</dd>
+      <dt>Index drift</dt>
+      <dd>The state where the generated table of contents no longer matches the files actually present. Detected by <code>mdkb index --check</code>.</dd>
+      <dt>Frontmatter</dt>
+      <dd>The metadata block at the top of a markdown file holding fields such as <code>title</code>, <code>category</code>, and <code>related:</code>.</dd>
+    </dl>
+  </section>
+
+</main>
+
+<footer>
+  <h2 class="eyebrow">Provenance</h2>
+  <dl>
+    <dt>What this explains</dt>
+    <dd>How md-kb-toolkit keeps a markdown knowledge base from rotting</dd>
+    <dt>Sources</dt>
+    <dd>The md-kb-toolkit repository (saucer42/md-kb-toolkit): its README, the mdkb CLI, and the .mdkb.toml configuration reference. Written with the explainer skill.</dd>
+    <dt>Generated</dt>
+    <dd>2026-06-15</dd>
+  </dl>
+</footer>
+
+</div>
+
+<script>
+/* Copy buttons: no library, no network. Attaches to every .code-block. */
+(function () {
+  function flash(btn, msg) {
+    var prev = btn.textContent;
+    btn.textContent = msg;
+    setTimeout(function () { btn.textContent = prev; }, 1400);
+  }
+  document.querySelectorAll(".code-block .copy").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var block = btn.closest(".code-block");
+      var code = block ? block.querySelector("pre code, pre") : null;
+      var text = code ? code.textContent : "";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          function () { flash(btn, "Copied"); },
+          function () { flash(btn, "Press Ctrl+C"); }
+        );
+      } else {
+        var sel = window.getSelection();
+        var range = document.createRange();
+        range.selectNodeContents(code);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        try { document.execCommand("copy"); flash(btn, "Copied"); }
+        catch (e) { flash(btn, "Press Ctrl+C"); }
+        sel.removeAllRanges();
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
